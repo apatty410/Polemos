@@ -2,16 +2,6 @@
 
 An arcade platformer for practicing ancient Greek declensions, verb paradigms, and Italian Athenaze vocabulary, set in the Peloponnesian War.
 
-## Put it online with GitHub Pages (about 20 minutes, no command line)
-
-1. Make a free account at github.com and sign in.
-2. Click the **+** at the top right, then **New repository**. Name it `polemos`, set it to **Public**, and click **Create repository**.
-3. On the new repository's page, click **uploading an existing file**.
-4. Unzip `polemos.zip` on your computer. Open the `polemos` folder, select everything inside it (the `css`, `fonts`, `icons`, and `js` folders plus `index.html`, `manifest.webmanifest`, `sw.js`, and this README), and drag it all into the upload box. Click **Commit changes**.
-5. Go to **Settings**, then **Pages** in the left sidebar. Under **Branch**, choose `main` and `/ (root)`, then click **Save**.
-6. Wait a minute or two and refresh that page. It will show your address, which looks like `https://yourname.github.io/polemos/`.
-
-Anyone with that address can play. Each player's progress is saved separately on their own device.
 
 ## Install it like an app
 
@@ -28,9 +18,6 @@ Once installed, it works offline.
 
 Step 2 matters. Without it, installed copies keep showing the old version. Saved progress is not affected by updates.
 
-## Playing without hosting
-
-You can also double-click `index.html` in the unzipped folder to play in your browser. Progress saves in Chrome, Edge, and Firefox. It will not install as an app this way.
 
 ## Saves
 
@@ -50,4 +37,4 @@ Type Latin letters in Beta Code and they turn into Greek: `a)/` gives ἄ, `h=|`
 
 ## Credits
 
-Fonts: GFS Didot (Greek Font Society) and Press Start 2P (CodeMan38), both under the SIL Open Font License; license files are in `fonts/`. The vocabulary comes from the user's Italian Athenaze list.
+Fonts: GFS Didot (Greek Font Society) and Press Start 2P (CodeMan38), both under the SIL Open Font License; license files are in `fonts/`. The vocabulary comes from the jmrog2's Italian Athenaze list.
