@@ -36,7 +36,7 @@
   let storageOK = true;
   function defaults() {
     const s = {v: 1, side: null, xp: 0, level: 1, obols: 0, best: 0, warOver: false, items: {}, stats: {answered: 0, correct: 0},
-      settings: {poly: true, sound: true, domains: {nouns: true, verbs: true, vocab: true}, groups: {}, verbs: {}, tenses: {},
+      settings: {poly: true, sound: true, music: true, musicVol: 40, domains: {nouns: true, verbs: true, vocab: true}, groups: {}, verbs: {}, tenses: {},
         voices: {act: true, mid: true, pass: true}, moods: {}, vMin: 1, vMax: 30, vDir: 'both'}};
     Object.keys(NOUN_GROUPS).forEach(k => s.settings.groups[k] = true);
     VERBS.forEach(v => s.settings.verbs[v.id] = true);
@@ -253,11 +253,15 @@
   };
   const Sound = {
     ac: null,
+    ctx() {
+      try { this.ac = this.ac || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; }
+      if (this.ac.state === 'suspended' && !document.hidden) this.ac.resume();
+      return this.ac;
+    },
     play(n) {
       if (!S.settings.sound || !SEQ[n]) return;
       try {
-        const ac = this.ac || (this.ac = new (window.AudioContext || window.webkitAudioContext)());
-        if (ac.state === 'suspended') ac.resume();
+        const ac = this.ctx(); if (!ac) return;
         let t = ac.currentTime;
         for (const [f, d, type = 'square', vol = 0.045, slide] of SEQ[n]) {
           const o = ac.createOscillator(), g = ac.createGain();
@@ -271,9 +275,101 @@
     }
   };
 
+  // ---------- Background music ----------
+  // A slow, generative lyre over a soft drone, in a calm pentatonic mode on E.
+  // No percussion and no sudden changes, so it stays out of the way while you think.
+  const SCALE = [164.81, 196.00, 220.00, 246.94, 293.66, 329.63, 392.00, 440.00, 493.88]; // E3 G3 A3 B3 D4 E4 G4 A4 B4
+  const Music = {
+    on: false, n: null, timer: null, nextT: 0, idx: 5, count: 0, len: 8, rest: 0, beat: 60 / 60,
+    level() { return 0.32 * (S.settings.musicVol / 100); },
+    impulse(ac) {
+      const len = Math.floor(ac.sampleRate * 3), buf = ac.createBuffer(2, len, ac.sampleRate);
+      for (let ch = 0; ch < 2; ch++) { const d = buf.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
+      return buf;
+    },
+    start() {
+      if (this.on || !S.settings.music || S.settings.musicVol <= 0) return;
+      const ac = Sound.ctx(); if (!ac || ac.state !== 'running') return;
+      this.on = true;
+      const master = ac.createGain(); master.gain.setValueAtTime(0, ac.currentTime);
+      master.gain.linearRampToValueAtTime(this.level(), ac.currentTime + 4);
+      master.connect(ac.destination);
+      const verb = ac.createConvolver(); verb.buffer = this.impulse(ac);
+      const wet = ac.createGain(); wet.gain.value = 0.45; verb.connect(wet).connect(master);
+      const tone = ac.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = 2400;
+      tone.connect(master); tone.connect(verb);
+      const droneBus = ac.createGain(); droneBus.gain.value = 0.11;
+      const droneLP = ac.createBiquadFilter(); droneLP.type = 'lowpass'; droneLP.frequency.value = 500;
+      droneBus.connect(droneLP).connect(master); droneLP.connect(verb);
+      const lfo = ac.createOscillator(), lfoAmt = ac.createGain(); lfo.frequency.value = 0.05; lfoAmt.gain.value = 0.04;
+      lfo.connect(lfoAmt).connect(droneBus.gain); lfo.start();
+      const drones = [[82.41, 'triangle', 1], [123.47, 'sine', 0.7], [164.81, 'sine', 0.35]].map(([f, type, v]) => {
+        const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = f; g.gain.value = v;
+        o.connect(g).connect(droneBus); o.start(); return o;
+      });
+      this.n = {master, tone, drones, lfo};
+      this.nextT = ac.currentTime + 2; this.count = 0; this.rest = 0; this.idx = 5;
+      this.timer = setInterval(() => this.schedule(), 250);
+    },
+    schedule() {
+      const ac = Sound.ac; if (!this.n || !ac) return;
+      if (this.nextT < ac.currentTime) this.nextT = ac.currentTime + 0.1;
+      while (this.nextT < ac.currentTime + 1.2) this.step(this.nextT);
+    },
+    step(t) {
+      if (this.rest > 0) { this.rest--; this.nextT += this.beat; return; }
+      this.count++;
+      if (this.count >= this.len) {
+        // close the phrase on E, then breathe
+        this.idx = Math.random() < 0.5 ? 5 : 0;
+        this.pluck(SCALE[this.idx], t, 0.2);
+        this.pluck(SCALE[this.idx] * 1.5, t + 0.03, 0.07);
+        this.count = 0; this.len = 6 + Math.floor(Math.random() * 6); this.rest = 3 + Math.floor(Math.random() * 3);
+        this.nextT += this.beat * 2; return;
+      }
+      const moves = [-2, -1, -1, -1, 1, 1, 1, 2, 0];
+      this.idx = Math.max(0, Math.min(SCALE.length - 1, this.idx + moves[Math.floor(Math.random() * moves.length)]));
+      this.pluck(SCALE[this.idx], t, 0.16 + Math.random() * 0.05);
+      if (Math.random() < 0.2 && this.idx >= 2) this.pluck(SCALE[this.idx - 2], t + 0.04, 0.08);
+      this.nextT += Math.random() < 0.25 ? this.beat / 2 : this.beat;
+    },
+    pluck(f, t, v) {
+      const ac = Sound.ac, o = ac.createOscillator(), o2 = ac.createOscillator(), g = ac.createGain(), g2 = ac.createGain();
+      o.type = 'triangle'; o.frequency.value = f; o2.type = 'sine'; o2.frequency.value = f * 2; g2.gain.value = 0.25;
+      o.connect(g); o2.connect(g2).connect(g); g.connect(this.n.tone);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.6);
+      o.start(t); o2.start(t); o.stop(t + 2.7); o2.stop(t + 2.7);
+    },
+    stop() {
+      if (!this.on) return;
+      this.on = false; clearInterval(this.timer);
+      const ac = Sound.ac, n = this.n; this.n = null;
+      n.master.gain.cancelScheduledValues(ac.currentTime);
+      n.master.gain.setValueAtTime(n.master.gain.value, ac.currentTime);
+      n.master.gain.linearRampToValueAtTime(0, ac.currentTime + 1);
+      setTimeout(() => { n.drones.forEach(o => o.stop()); n.lfo.stop(); n.master.disconnect(); }, 1300);
+    },
+    setVolume() {
+      if (S.settings.musicVol <= 0) return this.stop();
+      if (!this.n) return this.start();
+      this.n.master.gain.cancelScheduledValues(Sound.ac.currentTime);
+      this.n.master.gain.setTargetAtTime(this.level(), Sound.ac.currentTime, 0.2);
+    },
+    toggle() { S.settings.music = !S.settings.music; save(); if (S.settings.music) { const ac = Sound.ctx(); if (ac) ac.resume().then(() => this.start()).catch(() => {}); } else this.stop(); }
+  };
+  // Browsers only allow sound after the first click or key press.
+  const kick = () => { const ac = Sound.ctx(); if (ac && !Music.on) ac.resume().then(() => Music.start()).catch(() => {}); };
+  document.addEventListener('pointerdown', kick); document.addEventListener('keydown', kick);
+
   // ---------- Shared UI pieces ----------
   let keyHandler = null;
-  document.addEventListener('keydown', e => { if (keyHandler) keyHandler(e); });
+  document.addEventListener('keydown', e => {
+    const t = e.target, typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
+    if (!typing && (e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey) {
+      Music.toggle(); toast(S.settings.music ? 'Music on.' : 'Music off.'); return;
+    }
+    if (keyHandler) keyHandler(e);
+  });
 
   const HELP = `<p>Type Latin letters and they become Greek. Put marks after the letter: <code>a)/</code> gives ἄ, <code>h=|</code> gives ῇ, <code>w(</code> gives ὡ. Final sigma is automatic. A Greek keyboard works too.</p>
     <table class="beta"><tr>${[['a','α'],['b','β'],['g','γ'],['d','δ'],['e','ε'],['z','ζ'],['h','η'],['q','θ'],['i','ι'],['k','κ'],['l','λ'],['m','μ']].map(p => `<td><code>${p[0]}</code> ${p[1]}</td>`).join('')}</tr>
@@ -505,7 +601,7 @@
         <button class="btn primary" data-a="march">March</button>
         ${si < S.best ? '<button class="btn" data-a="next">Later campaign</button>' : ''}
       </div>
-      <p class="controls">Move with the arrow keys or A and D. Jump with Space, W, or Up. ${S.level >= 2 ? 'Throw your spear with J or F. ' : ''}Pause with Esc. Touch an enemy and you fight him with a question. Altars hold full paradigms; get 80% right and a shield is restored. Reach the trophy to win the campaign.</p>
+      <p class="controls">Move with the arrow keys or A and D. Jump with Space, W, or Up. ${S.level >= 2 ? 'Throw your spear with J or F. ' : ''}Pause with Esc. M turns the music on or off. Enemy hoplites hold their ground: you can’t jump over them, so beat each one with a right answer. Altars hold full paradigms; get 80% right and a shield is restored. Reach the trophy to win the campaign.</p>
       <button class="btn ghost" data-a="back">Menu</button></div>`);
     bindActs({prev: () => showStageIntro(si - 1), next: () => showStageIntro(si + 1), back: showMenu, march: () => startStage(si)});
     keyHandler = e => { if (e.key === 'Enter') { e.preventDefault(); startStage(si); } };
@@ -617,6 +713,7 @@
     $('.lv', hudEl).textContent = `Lv ${S.level}`;
     $('.xpbar i', hudEl).style.width = `${Math.round(100 * S.xp / need(S.level))}%`;
     $('.obols', hudEl).textContent = `Obols ${S.obols}`;
+    $('.foes', hudEl).textContent = p ? `Foes ${game.aliveCount()}` : '';
     $('.stage-name', hudEl).textContent = game.si != null ? stageInfo(game.si).name : '';
   }
   $('.pause', hudEl).onclick = () => { if (game.state === 'play') hooks.onPause(); };
@@ -766,6 +863,11 @@
       <section><h3>Typing</h3>
         ${box('poly', 'Grade polytonic accents', st.poly)}
         <p class="meta">On: accents, breathings, and iota subscripts must be right. Off: only the letters are graded. Correct accents earn a little more experience.</p>
+      </section>
+      <section><h3>Sound</h3>
+        ${box('music', 'Background music', st.music)}
+        <label class="slider">Music volume <input type="range" min="0" max="100" step="5" value="${st.musicVol}" data-vol aria-label="Music volume"></label>
+        <p class="meta">A quiet lyre over a low drone, slow and without percussion. Press M anywhere to turn it on or off.</p>
         ${box('sound', 'Sound effects', st.sound)}
       </section>
       <section><h3>What to practice</h3>
@@ -800,7 +902,9 @@
       const path = inp.dataset.p.split('.');
       let o = st; while (path.length > 1) o = o[path.shift()];
       o[path[0]] = inp.checked; save(); counts();
+      if (inp.dataset.p === 'music') { if (inp.checked) Music.start(); else Music.stop(); }
     });
+    $('[data-vol]', screen).oninput = e => { st.musicVol = +e.target.value; Music.setVolume(); saveSoon(); };
     $$('select[data-n]', screen).forEach(sel => sel.onchange = () => {
       const k = sel.dataset.n; st[k] = k === 'vDir' ? sel.value : +sel.value;
       if (st.vMin > st.vMax) { if (k === 'vMin') st.vMax = st.vMin; else st.vMin = st.vMax; showSettings(from); }
@@ -863,6 +967,10 @@
   fit();
   window.addEventListener('resize', fit);
   if (window.ResizeObserver) new ResizeObserver(fit).observe(main);
-  document.addEventListener('visibilitychange', () => { if (document.hidden && game.state === 'play') hooks.onPause(); save(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && game.state === 'play') hooks.onPause();
+    if (Sound.ac) { if (document.hidden) Sound.ac.suspend(); else Sound.ac.resume(); }
+    save();
+  });
   showMenu();
 })();

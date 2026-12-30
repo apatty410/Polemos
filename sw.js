@@ -1,6 +1,6 @@
 // Offline support: cache every file the game needs, then serve from the cache.
 // Change VERSION whenever you upload new game files so players get the update.
-const VERSION = 'polemos-v1';
+const VERSION = 'polemos-v3';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'js/greek.js', 'js/data-nouns.js', 'js/data-verbs.js', 'js/data-vocab.js', 'js/game.js', 'js/app.js',

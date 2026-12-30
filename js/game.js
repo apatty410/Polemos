@@ -2,7 +2,7 @@
 // black silhouettes on clay, incised details in clay, added white and red.
 (function () {
   'use strict';
-  const W = 384, H = 208, T = 16, ROWS = 13, G = 0.3;
+  const W = 384, H = 208, T = 16, ROWS = 13, G = 0.3, REACH = 110;
   const COL = {clay:'#C8702F', clayLt:'#D98A4A', clayDk:'#A75A25', glaze:'#1A1310', white:'#EFE3C8', red:'#A8321F'};
   const SIDE = {
     athens: {crest: COL.white, emblem: COL.white, name: 'Athenian'},
@@ -199,7 +199,7 @@
       this.enemies = [];
       for (let i = 0; i < nEnemies; i++) {
         const s = cand[i]; s.used = true;
-        const minX = s.x0 * T + 2, maxX = (s.x1 + 1) * T - 12;
+        const minX = s.x0 * T + 14, maxX = (s.x1 + 1) * T - 24;
         this.enemies.push({x: (minX + maxX) / 2, y: s.top * T - 22, w: 10, h: 22, dir: R() < 0.5 ? -1 : 1, speed, minX, maxX,
           st: 'walk', stun: 0, vx: 0, vy: 0, anim: 0});
       }
@@ -298,6 +298,7 @@
         }
       }
 
+      p.px = p.x;
       this.moveBody(p);
       if (p.inv > 0) p.inv--;
       p.anim += Math.abs(p.vx);
@@ -306,22 +307,32 @@
         if (this.solid(c0, r) && this.solid(c1, r)) p.safe = {x: p.x, y: p.y};
       }
       if (p.y > H + 30) {
-        this.hurt();
-        if (this.state !== 'play') return;
+        // A fall right after taking a hit is not charged twice.
+        if (p.inv <= 0) { this.hurt(); if (this.state !== 'play') return; }
         p.x = p.safe.x; p.y = p.safe.y; p.vx = p.vy = 0; p.inv = 70;
       }
 
       for (const e of this.enemies) {
         if (e.st === 'dead') { e.vy += G; e.y += e.vy; e.x += e.vx; continue; }
-        if (e.st === 'stun') { if (--e.stun <= 0) e.st = 'walk'; continue; }
-        let sp = e.speed;
-        const sameLevel = Math.abs((p.y + p.h) - (e.y + e.h)) < 20;
-        if (this.si >= 3 && sameLevel && Math.abs(p.x - e.x) < 96 && Math.sign(p.x - e.x) === e.dir) sp *= 2.1;
-        e.x += e.dir * sp;
-        if (e.x < e.minX) { e.x = e.minX; e.dir = 1; }
-        if (e.x > e.maxX) { e.x = e.maxX; e.dir = -1; }
-        e.anim += sp;
-        if (p.inv <= 0 && overlap(p, e)) { this.startDuel(e, 'melee'); return; }
+        if (e.st === 'stun') { if (--e.stun <= 0) e.st = 'walk'; }
+        else {
+          let sp = e.speed;
+          const sameLevel = Math.abs((p.y + p.h) - (e.y + e.h)) < 20;
+          if (this.si >= 3 && sameLevel && Math.abs(p.x - e.x) < 96 && Math.sign(p.x - e.x) === e.dir) sp *= 2.1;
+          e.x += e.dir * sp;
+          if (e.x < e.minX) { e.x = e.minX; e.dir = 1; }
+          if (e.x > e.maxX) { e.x = e.maxX; e.dir = -1; }
+          e.anim += sp;
+        }
+        // A living hoplite holds his ground: his raised spear reaches well above his head,
+        // so you cannot jump over him or slip past while he is stunned.
+        if (this.inReach(p, e)) {
+          if (p.inv <= 0 && e.st === 'walk') { this.startDuel(e, 'melee'); return; }
+          const fromLeft = (p.px + p.w / 2) < (e.x + e.w / 2);
+          p.x = fromLeft ? e.x - p.w - 0.5 : e.x + e.w + 0.5;
+          if ((fromLeft && p.vx > 0) || (!fromLeft && p.vx < 0)) p.vx = 0;
+          if (e.st === 'walk') e.dir = fromLeft ? 1 : -1;
+        }
       }
 
       for (const s of this.spears) {
@@ -361,6 +372,11 @@
       this.camX = Math.max(0, Math.min(this.lw - W, this.camX));
     }
 
+    inReach(p, e) {
+      return p.x < e.x + e.w && p.x + p.w > e.x && p.y + p.h > e.y - REACH && p.y < e.y + e.h;
+    }
+    aliveCount() { return this.enemies ? this.enemies.filter(e => e.st !== 'dead').length : 0; }
+
     startDuel(e, kind) {
       this.state = 'paused';
       e.st = 'stun'; e.stun = 1e9;
@@ -377,7 +393,7 @@
         this.runStats.defeated++;
         this.burst(e.x + 5, e.y + 8, COL.white);
       } else {
-        e.st = 'stun'; e.stun = 110;
+        e.st = 'stun'; e.stun = 75;
         if (kind === 'melee') {
           this.p.vx = (this.p.x < e.x ? -1 : 1) * 3.5; this.p.vy = -3.5;
           this.hurt();
@@ -522,6 +538,7 @@
         if (e.st === 'dead') { this.blit(foe.jump, ex, ey, e.dir < 0, true); continue; }
         const fr = e.st === 'stun' ? foe.idle : ((Math.floor(e.anim / 7) % 2) ? foe.run1 : foe.run2);
         this.blit(fr, ex, ey, e.dir < 0);
+        { const sx = Math.round(ex + (e.dir < 0 ? 13 : 2)); c.fillStyle = COL.glaze; c.fillRect(sx, Math.round(ey) - 9, 1, 14); c.fillRect(sx - 1, Math.round(ey) - 12, 3, 3); c.fillStyle = COL.white; c.fillRect(sx, Math.round(ey) - 13, 1, 1); }
         if (e.st === 'stun' && e.stun < 1e8) {
           c.fillStyle = COL.white;
           for (let k = 0; k < 3; k++) { const a = f / 8 + k * 2.1; c.fillRect(Math.round(ex + 8 + Math.cos(a) * 6), Math.round(ey - 3 + Math.sin(a) * 2), 1, 1); }
