@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Polemos: Greek grammar campaigns of the Peloponnesian War</title>
+<meta name="description" content="An arcade platformer for practicing ancient Greek declensions, verb paradigms, and Athenaze vocabulary.">
+<meta name="theme-color" content="#1A1310">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <div class="frieze" aria-hidden="true"></div>
+  <div id="hud" hidden>
+    <div class="h-shields" aria-label="Shields"></div>
+    <div class="h-rank"><span class="rank" lang="grc"></span><span class="lv"></span><div class="xpbar" aria-hidden="true"><i></i></div></div>
+    <div class="h-right"><span class="obols"></span><span class="stage-name"></span><button class="hbtn pause" type="button">Pause</button></div>
+  </div>
+  <main id="main">
+    <canvas id="game" width="384" height="208" aria-label="Game view"></canvas>
+    <div id="touch" hidden>
+      <div><button type="button" data-t="left" aria-label="Move left">◀</button><button type="button" data-t="right" aria-label="Move right">▶</button></div>
+      <div><button type="button" data-t="spear">Spear</button><button type="button" data-t="jump">Jump</button></div>
+    </div>
+    <div id="screen" hidden></div>
+  </main>
+  <div class="frieze" aria-hidden="true"></div>
+</div>
+<script src="js/greek.js"></script>
+<script src="js/data-nouns.js"></script>
+<script src="js/data-verbs.js"></script>
+<script src="js/data-vocab.js"></script>
+<script src="js/game.js"></script>
+<script src="js/app.js"></script>
+<script>
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  }
+</script>
+</body>
+</html>
